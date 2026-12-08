@@ -1,0 +1,4 @@
+{
+  "user_currencies": ["USD", "RUB", "EUR", "CNY"],
+  "user_stocks": ["AAPL", "GOOGL", "XOM", "NVDA", "TSLA", "NEM", "JNJ"]
+}

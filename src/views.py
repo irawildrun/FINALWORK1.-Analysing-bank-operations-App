@@ -1,0 +1,332 @@
+import json
+import logging
+from datetime import datetime
+from bisect import bisect_right
+from pathlib import Path
+import pandas as pd
+import os
+import requests
+from dotenv import load_dotenv
+
+
+load_dotenv()
+
+# настраиваем логирование
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
+
+# читаем Excel-файл с данными
+BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_FILE = BASE_DIR / "data" / "operations.xls"
+
+
+def get_greeting() -> str:
+    """Возвращает приветствие в зависимости от текущего времени"""
+    current_hour = datetime.now().hour
+
+    time_boundaries = [5, 12, 18]
+    greetings = [
+        "Доброй ночи",
+        "Доброе утро",
+        "Добрый день",
+        "Добрый вечер"
+    ]
+
+    return greetings[bisect_right(time_boundaries, current_hour)]
+
+
+def read_transactions() -> pd.DataFrame:
+    """Читает операции из Excel-файла"""
+    try:
+        transactions = pd.read_excel(DATA_FILE)
+        logging.info("Файл с транзакциями успешно прочитан")
+        return transactions
+
+    except FileNotFoundError:
+        logging.error("Файл с транзакциями не найден")
+        return pd.DataFrame()
+
+    except Exception as error:
+        logging.error(f"Ошибка при чтении Excel-файла: {error}")
+        return pd.DataFrame()
+
+
+def filter_transactions_by_date(transactions, date_time):
+    """Отбирает операции с начала месяца по указанную дату"""
+
+    end_date = datetime.strptime(date_time, "%Y-%m-%d %H:%M:%S")
+
+    start_date = end_date.replace(
+        day=1,
+        hour=0,
+        minute=0,
+        second=0
+    )
+
+    transactions = transactions.copy()
+
+    transactions["Дата операции"] = pd.to_datetime(
+        transactions["Дата операции"],
+        errors="coerce"
+    )
+
+    filtered_transactions = transactions[
+        (transactions["Дата операции"] >= start_date)
+        & (transactions["Дата операции"] <= end_date)
+    ].copy()
+
+    return filtered_transactions
+
+
+def get_cards_info(transactions: pd.DataFrame) -> list[dict]:
+    """Возвращает расходы и кэшбэк по каждой карте"""
+
+    expenses = transactions[
+        transactions["Сумма платежа"] < 0
+    ].copy()
+
+    cards = expenses.groupby("Номер карты").agg(
+        total_spent=("Сумма платежа", lambda values: abs(values.sum()))
+    )
+
+    result = []
+
+    for card_number, row in cards.iterrows():
+        total_spent = round(row["total_spent"], 2)
+
+        result.append({
+            "last_digits": str(card_number)[-4:],
+            "total_spent": total_spent,
+            "cashback": int(total_spent // 100)
+        })
+
+    return result
+
+
+def get_top_transactions(transactions: pd.DataFrame) -> list[dict]:
+    """Возвращает пять самых крупных транзакций"""
+
+    top_transactions = transactions.copy()
+
+    # переводим значение в столбце "Сумма платежа" в число
+    top_transactions["Сумма платежа"] = pd.to_numeric(
+        top_transactions["Сумма платежа"],
+        # если встретилось значение, которое невозможно преобразовать в число, заменим его на NaN (отсутствующее или не корректное число)
+        errors="coerce"
+    )
+    # удаляем строки с NaN в колонке "Сумма платежа"
+    top_transactions = top_transactions.dropna(
+        subset=["Сумма платежа"]
+    )
+
+    top_transactions["Сумма по модулю"] = (
+        top_transactions["Сумма платежа"].abs()
+    )
+    # получаем несколько наибольших значений (n=5)
+    top_transactions = top_transactions.nlargest(
+        5,
+        "Сумма по модулю"
+    )
+
+    result = []
+
+    # индекс транзакции нам не важен, поэтому _
+    for _, transaction in top_transactions.iterrows():
+        result.append({
+            "date": transaction["Дата операции"].strftime("%Y-%m-%d %H:%M:%S"),
+            "amount": round(abs(transaction["Сумма платежа"]), 2),
+            "category": transaction["Категория"],
+            "description": transaction["Описание"]
+        })
+
+    return result
+
+
+SETTINGS_FILE = BASE_DIR / "user_settings.json"
+
+
+def read_user_settings() -> dict:
+    """Читает настройки пользователя"""
+    try:
+        with open(SETTINGS_FILE, "r", encoding="utf-8") as file:
+            return json.load(file)
+
+    except (FileNotFoundError, json.JSONDecodeError) as error:
+        logging.error(f"Ошибка чтения настроек: {error}")
+        return {}
+
+
+def get_currency_rates(currencies: list[str]) -> list[dict]:
+    """Получает курсы валют относительно российского рубля"""
+
+    api_key = os.getenv("API_KEY_EXCHRATE")
+
+    if not api_key:
+        logging.error("Не найден API-ключ API_KEY_EXCHRATE")
+        return []
+
+    base_currency = "RUB"
+
+    # Исключаем RUB: он является базовой валютой
+    target_currencies = [
+        currency for currency in currencies
+        if currency != base_currency
+    ]
+
+    result = []
+
+    # Добавляем рубль самостоятельно
+    if base_currency in currencies:
+        result.append({
+            "currency": "RUB",
+            "rate": 1.0
+        })
+
+    if not target_currencies:
+        return result
+
+    url = "https://api.apilayer.com/exchangerates_data/latest"
+
+    headers = {
+        "apikey": api_key
+    }
+
+    params = {
+        "base": base_currency,
+        "symbols": ",".join(target_currencies)
+    }
+
+    try:
+        response = requests.get(
+            url,
+            headers=headers,
+            params=params,
+            timeout=10
+        )
+        response.raise_for_status()
+
+        data = response.json()
+
+        if not data.get("success"):
+            logging.error(f"Ошибка API курсов валют: {data}")
+            return result
+
+        rates = data.get("rates", {})
+
+        for currency in target_currencies:
+            rate = rates.get(currency)
+
+            if rate is not None and float(rate) != 0:
+                result.append({
+                    "currency": currency,
+                    "rate": round(1 / float(rate), 2)
+                })
+
+        return result
+
+    except requests.RequestException as error:
+        logging.error(f"Ошибка запроса курсов валют: {error}")
+        return result
+
+    except (ValueError, TypeError) as error:
+        logging.error(f"Ошибка обработки курсов валют: {error}")
+        return result
+
+
+def get_stock_prices(stocks: list[str]) -> list[dict]:
+    """Получает стоимость акций через Alpha Vantage"""
+
+    api_key = os.getenv("API_KEY_FOREX")
+
+    if not api_key:
+        logging.warning("Не указан API-ключ Alpha Vantage")
+        return []
+
+    url = "https://www.alphavantage.co/query"
+    result = []
+
+    for stock in stocks:
+        try:
+            response = requests.get(
+                url,
+                params={
+                    "function": "GLOBAL_QUOTE",
+                    "symbol": stock,
+                    "apikey": api_key
+                },
+                timeout=10
+            )
+            response.raise_for_status()
+
+            data = response.json()
+            quote = data.get("Global Quote", {})
+
+            if quote:
+                result.append({
+                    "stock": stock,
+                    "price": float(quote["05. price"])
+                })
+            else:
+                logging.warning(
+                    f"Не удалось получить котировку для {stock}: {data}"
+                )
+
+        except (requests.RequestException, ValueError, KeyError) as error:
+            logging.error(f"Ошибка получения акции {stock}: {error}")
+
+    return result
+
+
+
+def main_page(date_time: str) -> str:
+    """Формирует JSON-ответ для главной страницы"""
+
+    try:
+        # Проверяем формат входной даты
+        datetime.strptime(date_time, "%Y-%m-%d %H:%M:%S")
+
+        # Читаем операции и настройки пользователя
+        transactions = read_transactions()
+        settings = read_user_settings()
+
+        # Отбираем операции за нужный период
+        if not transactions.empty:
+            filtered_transactions = filter_transactions_by_date(
+                transactions,
+                date_time
+            )
+
+            cards = get_cards_info(filtered_transactions)
+            top_transactions = get_top_transactions(filtered_transactions)
+
+        else:
+            cards = []
+            top_transactions = []
+
+        # Получаем курсы валют и стоимость акций
+        currencies = settings.get("user_currencies", [])
+        stocks = settings.get("user_stocks", [])
+
+        currency_rates = get_currency_rates(currencies)
+        stock_prices = get_stock_prices(stocks)
+
+        # Формируем ответ
+        result = {
+            "greeting": get_greeting(),
+            "cards": cards,
+            "top_transactions": top_transactions,
+            "currency_rates": currency_rates,
+            "stock_prices": stock_prices
+        }
+
+        return json.dumps(result, ensure_ascii=False, indent=4)
+
+    except ValueError:
+        logging.error("Неверный формат даты и времени")
+        return json.dumps(
+            {"error": "Неверный формат даты. Используйте YYYY-MM-DD HH:MM:SS"},
+            ensure_ascii=False
+        )
+
