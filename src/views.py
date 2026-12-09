@@ -22,7 +22,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_FILE = BASE_DIR / "data" / "operations.xls"
 
 
-def get_greeting() -> str:
+# ПРИВЕТСТВУЕМ ПОЛЬЗОВАТЕЛЯ
+def get_greeting():
     """Возвращает приветствие в зависимости от текущего времени"""
     current_hour = datetime.now().hour
 
@@ -37,7 +38,8 @@ def get_greeting() -> str:
     return greetings[bisect_right(time_boundaries, current_hour)]
 
 
-def read_transactions() -> pd.DataFrame:
+# ЧИТАЕМ Excel-файл
+def read_transactions():
     """Читает операции из Excel-файла"""
     try:
         transactions = pd.read_excel(DATA_FILE)
@@ -53,6 +55,7 @@ def read_transactions() -> pd.DataFrame:
         return pd.DataFrame()
 
 
+# ФИЛЬТРУЕМ ОПЕРАЦИИ
 def filter_transactions_by_date(transactions, date_time):
     """Отбирает операции с начала месяца по указанную дату"""
 
@@ -67,6 +70,7 @@ def filter_transactions_by_date(transactions, date_time):
 
     transactions = transactions.copy()
 
+    # обрабатываем ошибку, если дата и время операции отсутствует, - заменяем на NaT (Not a Time) (errors="coerce")
     transactions["Дата операции"] = pd.to_datetime(
         transactions["Дата операции"],
         errors="coerce"
@@ -80,12 +84,11 @@ def filter_transactions_by_date(transactions, date_time):
     return filtered_transactions
 
 
-def get_cards_info(transactions: pd.DataFrame) -> list[dict]:
+# ФОРМИРУЕМ РАСХОДЫ И КЭШБЭК
+def get_cards_info(transactions):
     """Возвращает расходы и кэшбэк по каждой карте"""
 
-    expenses = transactions[
-        transactions["Сумма платежа"] < 0
-    ].copy()
+    expenses = transactions[transactions["Сумма платежа"] < 0].copy()
 
     cards = expenses.groupby("Номер карты").agg(
         total_spent=("Сумма платежа", lambda values: abs(values.sum()))
@@ -105,7 +108,8 @@ def get_cards_info(transactions: pd.DataFrame) -> list[dict]:
     return result
 
 
-def get_top_transactions(transactions: pd.DataFrame) -> list[dict]:
+# ВЫВОДИМ ИНФО О КРУПНЫХ ОПЕРАЦИЯХ
+def get_top_transactions(transactions):
     """Возвращает пять самых крупных транзакций"""
 
     top_transactions = transactions.copy()
@@ -117,18 +121,13 @@ def get_top_transactions(transactions: pd.DataFrame) -> list[dict]:
         errors="coerce"
     )
     # удаляем строки с NaN в колонке "Сумма платежа"
-    top_transactions = top_transactions.dropna(
-        subset=["Сумма платежа"]
-    )
+    top_transactions = top_transactions.dropna(subset=["Сумма платежа"])
 
     top_transactions["Сумма по модулю"] = (
         top_transactions["Сумма платежа"].abs()
     )
     # получаем несколько наибольших значений (n=5)
-    top_transactions = top_transactions.nlargest(
-        5,
-        "Сумма по модулю"
-    )
+    top_transactions = top_transactions.nlargest(5, "Сумма по модулю")
 
     result = []
 
@@ -147,6 +146,7 @@ def get_top_transactions(transactions: pd.DataFrame) -> list[dict]:
 SETTINGS_FILE = BASE_DIR / "user_settings.json"
 
 
+# ЧИТАЕМ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ
 def read_user_settings() -> dict:
     """Читает настройки пользователя"""
     try:
@@ -158,7 +158,8 @@ def read_user_settings() -> dict:
         return {}
 
 
-def get_currency_rates(currencies: list[str]) -> list[dict]:
+# ПОЛУЧАЕМ КУРСЫ ВАЛЮТ И СТОИМОСТЬ АКЦИЙ
+def get_currency_rates(currencies):
     """Получает курсы валют относительно российского рубля"""
 
     api_key = os.getenv("API_KEY_EXCHRATE")
@@ -235,7 +236,7 @@ def get_currency_rates(currencies: list[str]) -> list[dict]:
         return result
 
 
-def get_stock_prices(stocks: list[str]) -> list[dict]:
+def get_stock_prices(stocks):
     """Получает стоимость акций через Alpha Vantage"""
 
     api_key = os.getenv("API_KEY_FOREX")
@@ -280,7 +281,8 @@ def get_stock_prices(stocks: list[str]) -> list[dict]:
 
 
 
-def main_page(date_time: str) -> str:
+# ГЛАВНАЯ ФУНКЦИЯ, СТРАНИЦА "ГЛАВНАЯ"
+def main_page(date_time):
     """Формирует JSON-ответ для главной страницы"""
 
     try:
@@ -329,6 +331,3 @@ def main_page(date_time: str) -> str:
             {"error": "Неверный формат даты. Используйте YYYY-MM-DD HH:MM:SS"},
             ensure_ascii=False
         )
-
-
-
