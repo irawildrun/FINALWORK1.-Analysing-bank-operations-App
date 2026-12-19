@@ -88,6 +88,12 @@ def filter_transactions_by_date(transactions, date_time):
 def get_cards_info(transactions):
     """Возвращает расходы и кэшбэк по каждой карте"""
 
+    # убираем карты без номера (не будем учитывать транзакции по таким картам)
+    expenses = transactions[
+        (transactions["Сумма платежа"] < 0)
+        & (transactions["Номер карты"].notna())
+        ].copy()
+
     expenses = transactions[transactions["Сумма платежа"] < 0].copy()
 
     cards = expenses.groupby("Номер карты").agg(
@@ -114,18 +120,31 @@ def get_top_transactions(transactions):
 
     top_transactions = transactions.copy()
 
+    # Преобразуем даты в формат datetime
+    top_transactions["Дата операции"] = pd.to_datetime(
+        top_transactions["Дата операции"],
+        dayfirst=True,
+        errors="coerce"
+    )
+
     # переводим значение в столбце "Сумма платежа" в число
     top_transactions["Сумма платежа"] = pd.to_numeric(
         top_transactions["Сумма платежа"],
-        # если встретилось значение, которое невозможно преобразовать в число, заменим его на NaN (отсутствующее или не корректное число)
+        # если встретилось значение, которое невозможно преобразовать в число, заменим его на NaN
+        # (отсутствующее или не корректное число)
         errors="coerce"
     )
-    # удаляем строки с NaN в колонке "Сумма платежа"
-    top_transactions = top_transactions.dropna(subset=["Сумма платежа"])
 
+    # удаляем строки с NaN в колонке "Сумма платежа"
+    top_transactions = top_transactions.dropna(
+        subset=["Дата операции", "Сумма платежа"]
+    )
+
+    # Получаем абсолютные значения сумм
     top_transactions["Сумма по модулю"] = (
         top_transactions["Сумма платежа"].abs()
     )
+
     # получаем несколько наибольших значений (n=5)
     top_transactions = top_transactions.nlargest(5, "Сумма по модулю")
 
@@ -134,7 +153,9 @@ def get_top_transactions(transactions):
     # индекс транзакции нам не важен, поэтому _
     for _, transaction in top_transactions.iterrows():
         result.append({
-            "date": transaction["Дата операции"].strftime("%Y-%m-%d %H:%M:%S"),
+            "date": transaction["Дата операции"].strftime(
+                "%Y-%m-%d %H:%M:%S"
+            ),
             "amount": round(abs(transaction["Сумма платежа"]), 2),
             "category": transaction["Категория"],
             "description": transaction["Описание"]
@@ -162,30 +183,32 @@ def read_user_settings() -> dict:
 def get_currency_rates(currencies):
     """Получает курсы валют относительно российского рубля"""
 
-    api_key = os.getenv("API_KEY_EXCHRATE")
-
-    if not api_key:
-        logging.error("Не найден API-ключ API_KEY_EXCHRATE")
-        return []
-
     base_currency = "RUB"
 
-    # Исключаем RUB: он является базовой валютой
-    target_currencies = [
-        currency for currency in currencies
-        if currency != base_currency
-    ]
-
+    # Добавляем рубль самостоятельно
     result = []
 
-    # Добавляем рубль самостоятельно
     if base_currency in currencies:
         result.append({
             "currency": "RUB",
             "rate": 1.0
         })
 
+    # Исключаем RUB, т.к. он является базовой валютой
+    target_currencies = [
+        currency for currency in currencies
+        if currency != base_currency
+    ]
+
+    # Если нужны только рубли, API не требуется, и просто выводим результат
     if not target_currencies:
+        return result
+
+    # Проверяем наличие API-ключа
+    api_key = os.getenv("API_KEY_EXCHRATE")
+
+    if not api_key:
+        logging.error("Не найден API-ключ API_KEY_EXCHRATE")
         return result
 
     url = "https://api.apilayer.com/exchangerates_data/latest"
