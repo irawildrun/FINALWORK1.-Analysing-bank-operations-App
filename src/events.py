@@ -52,6 +52,8 @@ def filter_transactions_by_period(transactions, date_time, period = "M"):
     # обрабатываем ошибку, если дата и время операции отсутствует, - заменяем на NaT (Not a Time) (errors="coerce")
     transactions["Дата операции"] = pd.to_datetime(
         transactions["Дата операции"],
+        # явно указываем, что в формате фаты сначала идет день, а потом месяц
+        dayfirst=True,
         errors="coerce"
     )
 
