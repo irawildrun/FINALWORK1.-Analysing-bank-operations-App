@@ -42,7 +42,7 @@ def get_greeting():
 def read_transactions():
     """Читает операции из Excel-файла"""
     try:
-        transactions = pd.read_excel(DATA_FILE)
+        transactions = pd.read_excel(DATA_FILE, engine="calamine")
         logging.info("Файл с транзакциями успешно прочитан")
         return transactions
 
@@ -73,6 +73,7 @@ def filter_transactions_by_date(transactions, date_time):
     # обрабатываем ошибку, если дата и время операции отсутствует, - заменяем на NaT (Not a Time) (errors="coerce")
     transactions["Дата операции"] = pd.to_datetime(
         transactions["Дата операции"],
+        dayfirst=True,
         errors="coerce"
     )
 
@@ -93,8 +94,6 @@ def get_cards_info(transactions):
         (transactions["Сумма платежа"] < 0)
         & (transactions["Номер карты"].notna())
         ].copy()
-
-    expenses = transactions[transactions["Сумма платежа"] < 0].copy()
 
     cards = expenses.groupby("Номер карты").agg(
         total_spent=("Сумма платежа", lambda values: abs(values.sum()))

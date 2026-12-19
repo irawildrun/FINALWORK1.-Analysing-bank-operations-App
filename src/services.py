@@ -73,23 +73,31 @@ def investment_bank(month: str, transactions: list[dict], limit: int) -> float:
     total = 0
 
     for transaction in transactions:
-        operation_date = datetime.strptime(
-            transaction["Дата операции"], "%Y-%m-%d"
+        operation_date = pd.to_datetime(
+            transaction["Дата операции"],
+            errors="coerce"
         )
 
+        # Пропускаем операции с некорректной датой
+        if pd.isna(operation_date):
+            continue
+
         if operation_date.strftime("%Y-%m") == month:
-            amount = transaction["Сумма операции"]
+            amount = pd.to_numeric(
+                transaction["Сумма операции"],
+                errors="coerce"
+            )
 
             # берем только расходы (отрицательные транзакции)
-            if amount < 0:
+            if pd.notna(amount) and amount < 0:
                 amount = abs(amount)
 
-            # вычисляем остаток от деления на установленный лимит округления
-            remainder = amount % limit
+                # Вычисляем остаток от деления на лимит
+                remainder = amount % limit
 
-            # т.е. в копилку перечисляем разницу факт.расходов и лимита округления (округление вверх до лимита)
-            if remainder != 0:
-                total += limit - remainder
+                # Округляем расход вверх до установленного лимита
+                if remainder != 0:
+                    total += limit - remainder
 
     logger.info("Рассчитаны отчисления в инвесткопилку за %s", month)
 
@@ -158,6 +166,3 @@ def search_person_transfers(transactions: list[dict]) -> str:
     logger.info("Выполнен поиск переводов физическим лицам")
 
     return json.dumps(result, ensure_ascii=False, indent=4)
-
-
-
