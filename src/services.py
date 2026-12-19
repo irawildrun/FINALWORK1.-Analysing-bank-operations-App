@@ -21,6 +21,7 @@ def profitable_cashback_categories(data, year, month):
     def check_date(transaction):
         operation_date = pd.to_datetime(
             transaction["Дата операции"],
+            dayfirst=True,
             errors="coerce"
         )
 
