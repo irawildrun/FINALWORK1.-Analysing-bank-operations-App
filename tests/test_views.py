@@ -5,7 +5,7 @@ import pytest
 from src import views
 
 
-# ТЕСТ ПРИВЕТСТВИЯ
+# тест приветствия
 @pytest.mark.parametrize(
     "hour, expected",
     [
@@ -24,7 +24,7 @@ def test_get_greeting(hour, expected):
     assert result == expected
 
 
-# ТЕСТ ЧТЕНИЯ EXCEL-ФАЙЛА
+# тест чтения EXCEL-файла
 def test_read_transactions():
     test_data = pd.DataFrame({
         "Сумма платежа": [-100, -200]
@@ -36,7 +36,37 @@ def test_read_transactions():
     assert result.equals(test_data)
 
 
-# ТЕСТ ФИЛЬТРАЦИИ ОПЕРАЦИЙ
+# тест ошибок при чтении EXCEL-файла
+@pytest.mark.parametrize("error", [FileNotFoundError, Exception])
+def test_read_transactions_error(error):
+    with patch("src.views.pd.read_excel", side_effect=error("Ошибка чтения")):
+        result = views.read_transactions()
+
+    assert result.empty
+
+
+# тест отсутствия файла настроек
+def test_read_user_settings_file_not_found(tmp_path):
+    settings_file = tmp_path / "missing.json"
+
+    with patch("src.views.SETTINGS_FILE", settings_file):
+        result = views.read_user_settings()
+
+    assert result == {}
+
+
+# тест некорректного JSON
+def test_read_user_settings_invalid_json(tmp_path):
+    settings_file = tmp_path / "user_settings.json"
+    settings_file.write_text("{invalid json}", encoding="utf-8")
+
+    with patch("src.views.SETTINGS_FILE", settings_file):
+        result = views.read_user_settings()
+
+    assert result == {}
+
+
+# тест фильтрации операций
 def test_filter_transactions_by_date():
     transactions = pd.DataFrame({
         "Дата операции": [
@@ -57,7 +87,7 @@ def test_filter_transactions_by_date():
     assert result["Сумма платежа"].tolist() == [-100, -200]
 
 
-# ТЕСТ РАСХОДОВ И КЭШБЭКА ПО КАРТАМ
+# тест расходов и кешбэка по картам
 def test_get_cards_info():
     transactions = pd.DataFrame({
         "Номер карты": ["1234", "1234", "5678", None],
@@ -80,7 +110,7 @@ def test_get_cards_info():
     ]
 
 
-# ТЕСТ ПЯТИ САМЫХ КРУПНЫХ ОПЕРАЦИЙ
+# тест пяти самых крупных операций
 def test_get_top_transactions():
     transactions = pd.DataFrame({
         "Дата операции": [
@@ -119,7 +149,7 @@ def test_get_top_transactions():
     assert result[0]["category"] == "Техника"
 
 
-# ТЕСТ ЧТЕНИЯ НАСТРОЕК ПОЛЬЗОВАТЕЛЯ
+# тест чтения настроек пользователя
 def test_read_user_settings(tmp_path):
     settings_file = tmp_path / "user_settings.json"
 
@@ -138,7 +168,7 @@ def test_read_user_settings(tmp_path):
     assert result["user_stocks"] == ["AAPL"]
 
 
-# ТЕСТ КУРСОВ ВАЛЮТ БЕЗ API-КЛЮЧА
+# тест курсов валют без API-ключа
 def test_get_currency_rates_without_api_key():
     with patch("src.views.os.getenv", return_value=None):
         result = views.get_currency_rates(["RUB", "USD"])
@@ -148,13 +178,13 @@ def test_get_currency_rates_without_api_key():
     ]
 
 
-# ТЕСТ ПОЛУЧЕНИЯ КУРСОВ ВАЛЮТ
+# тест получение курсов валют
 def test_get_currency_rates():
     mock_data = {
         "success": True,
         "rates": {
-            "USD": 0.01,
-            "EUR": 0.02
+            "RUB": 100.0,
+            "USD": 1.2
         }
     }
 
@@ -166,12 +196,20 @@ def test_get_currency_rates():
 
     assert result == [
         {"currency": "RUB", "rate": 1.0},
-        {"currency": "USD", "rate": 100.0},
-        {"currency": "EUR", "rate": 50.0}
+        {"currency": "EUR", "rate": 100.0},
+        {"currency": "USD", "rate": 83.33}
     ]
 
+# когда API вернул ошибку
+def test_get_currency_rates_request_error():
+    with patch("src.views.requests.get", side_effect=views.requests.RequestException("Ошибка запроса")):
+        with patch("src.views.os.getenv", return_value="test_key"):
+            result = views.get_currency_rates(["USD"])
 
-# ТЕСТ ПОЛУЧЕНИЯ СТОИМОСТИ АКЦИЙ
+    assert result == []
+
+
+# тест получения стоимости акций
 def test_get_stock_prices():
     mock_data = {
         "Global Quote": {
@@ -190,7 +228,15 @@ def test_get_stock_prices():
     ]
 
 
-# ТЕСТ ГЛАВНОЙ СТРАНИЦЫ для проверки формирования json
+# тест получения акций без API-ключа
+def test_get_stock_prices_without_api_key():
+    with patch("src.views.os.getenv", return_value=None):
+        result = views.get_stock_prices(["AAPL"])
+
+    assert result == []
+
+
+# тест главной страницы для проверки формирования json
 def test_main_page():
     transactions = pd.DataFrame({
         "Сумма платежа": [-100]

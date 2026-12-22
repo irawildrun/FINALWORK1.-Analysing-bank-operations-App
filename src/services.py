@@ -1,6 +1,5 @@
 import json
 import logging
-from datetime import datetime
 import pandas as pd
 import re
 
@@ -133,7 +132,11 @@ def search_phone_numbers(transactions: list[dict]) -> str:
     result = []
 
     # Шаблон российского мобильного номера
-    pattern = r"(?<!\d)(?:\+7|7|8)[\s-]*\(?9\d{2}\)?[\s-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}(?!\d)"
+    pattern = (
+        r"(?<!\d)(?:\+7|7|8)[\s-]*"
+        r"\(?9\d{2}\)?[\s-]*"
+        r"\d{3}[\s-]*\d{2}[\s-]*\d{2}(?!\d)"
+    )
 
     for transaction in transactions:
         description = str(transaction.get("Описание", ""))

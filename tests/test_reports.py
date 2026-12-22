@@ -33,7 +33,6 @@ def transactions():
 
 
 # ТЕСТЫ ТРАТ ПО КАТЕГОРИИ
-
 def test_spending_by_category(transactions, tmp_path):
     with patch("src.reports.REPORTS_DIR", tmp_path):
         result = reports.spending_by_category(
@@ -62,7 +61,6 @@ def test_spending_by_category_empty(transactions, tmp_path):
 
 
 # ТЕСТЫ ТРАТ ПО ДНЯМ НЕДЕЛИ
-
 def test_spending_by_weekday(transactions, tmp_path):
     with patch("src.reports.REPORTS_DIR", tmp_path):
         result = reports.spending_by_weekday(
@@ -94,7 +92,6 @@ def test_spending_by_weekday(transactions, tmp_path):
 
 
 # ТЕСТЫ ТРАТ В РАБОЧИЙ И ВЫХОДНОЙ ДНИ
-
 def test_spending_by_workday(transactions, tmp_path):
     with patch("src.reports.REPORTS_DIR", tmp_path):
         result = reports.spending_by_workday(

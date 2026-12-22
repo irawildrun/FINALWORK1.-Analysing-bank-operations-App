@@ -71,8 +71,19 @@ def filter_transactions_by_date(transactions, date_time):
     transactions = transactions.copy()
 
     # обрабатываем ошибку, если дата и время операции отсутствует, - заменяем на NaT (Not a Time) (errors="coerce")
+    # пробуем также европейский формат дат, стандартный ДД.ММ.ГГГГ
+    dates = transactions["Дата операции"]
+
     transactions["Дата операции"] = pd.to_datetime(
-        transactions["Дата операции"],
+        dates,
+        format="ISO8601",
+        errors="coerce"
+    )
+
+    missing_dates = transactions["Дата операции"].isna()
+
+    transactions.loc[missing_dates, "Дата операции"] = pd.to_datetime(
+        dates[missing_dates],
         dayfirst=True,
         errors="coerce"
     )
@@ -152,9 +163,7 @@ def get_top_transactions(transactions):
     # индекс транзакции нам не важен, поэтому _
     for _, transaction in top_transactions.iterrows():
         result.append({
-            "date": transaction["Дата операции"].strftime(
-                "%Y-%m-%d %H:%M:%S"
-            ),
+            "date": transaction["Дата операции"].strftime("%Y-%m-%d"),
             "amount": round(abs(transaction["Сумма платежа"]), 2),
             "category": transaction["Категория"],
             "description": transaction["Описание"]
@@ -182,26 +191,21 @@ def read_user_settings() -> dict:
 def get_currency_rates(currencies):
     """Получает курсы валют относительно российского рубля"""
 
-    base_currency = "RUB"
-
-    # Добавляем рубль самостоятельно
+    base_currency = "EUR"
     result = []
 
-    if base_currency in currencies:
+    # Если рубль запрошен, добавляем его самостоятельно
+    if "RUB" in currencies:
         result.append({
             "currency": "RUB",
             "rate": 1.0
         })
 
-    # Исключаем RUB, т.к. он является базовой валютой
+    # Исключаем EUR и RUB из списка запрашиваемых валют
     target_currencies = [
         currency for currency in currencies
-        if currency != base_currency
+        if currency not in [base_currency, "RUB"]
     ]
-
-    # Если нужны только рубли, API не требуется, и просто выводим результат
-    if not target_currencies:
-        return result
 
     # Проверяем наличие API-ключа
     api_key = os.getenv("API_KEY_EXCHRATE")
@@ -217,8 +221,7 @@ def get_currency_rates(currencies):
     }
 
     params = {
-        "base": base_currency,
-        "symbols": ",".join(target_currencies)
+        "symbols": ",".join(set(target_currencies + ["RUB"]))
     }
 
     try:
@@ -228,6 +231,7 @@ def get_currency_rates(currencies):
             params=params,
             timeout=10
         )
+
         response.raise_for_status()
 
         data = response.json()
@@ -237,14 +241,27 @@ def get_currency_rates(currencies):
             return result
 
         rates = data.get("rates", {})
+        rub_rate = rates.get("RUB")
 
+        if not rub_rate:
+            logging.error("API не вернул курс RUB")
+            return result
+
+        # Добавляем EUR, если он есть в настройках
+        if "EUR" in currencies:
+            result.append({
+                "currency": "EUR",
+                "rate": round(float(rub_rate), 2)
+            })
+
+        # Рассчитываем стоимость остальных валют в рублях
         for currency in target_currencies:
             rate = rates.get(currency)
 
-            if rate is not None and float(rate) != 0:
+            if rate:
                 result.append({
                     "currency": currency,
-                    "rate": round(1 / float(rate), 2)
+                    "rate": round(float(rub_rate) / float(rate), 2)
                 })
 
         return result
@@ -284,6 +301,8 @@ def get_stock_prices(stocks):
             response.raise_for_status()
 
             data = response.json()
+            print(f"\nОтвет Alpha Vantage для {stock}:")
+            print(data)
             quote = data.get("Global Quote", {})
 
             if quote:
