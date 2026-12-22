@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [tool.poetry]
-packages = [{include = "poetry_homework", from = "src"}]
+package-mode = false
 
 [tool.mypy]
 strict = true

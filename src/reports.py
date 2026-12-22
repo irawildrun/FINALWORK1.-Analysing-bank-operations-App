@@ -1,10 +1,10 @@
 import json
 import logging
+from datetime import timedelta
 from functools import wraps
 from pathlib import Path
-import pandas as pd
-from datetime import datetime, timedelta
 from typing import Optional
+import pandas as pd
 
 # Путь к папке с проектом
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -16,6 +16,7 @@ DATA_FILE = BASE_DIR / "data" / "operations.xls"
 REPORTS_DIR = BASE_DIR / "reports"
 
 logger = logging.getLogger(__name__)
+
 
 # УНИВЕРСАЛЬНЫЙ ДЕКОРАТОР ДЛЯ ВСЕХ ФУНКЦИЙ В ОТЧЕТАХ
 def report_to_file(func=None, filename="report.txt"):
@@ -29,19 +30,9 @@ def report_to_file(func=None, filename="report.txt"):
 
             # Если результат - DataFrame, преобразуем его в JSON
             if isinstance(result, pd.DataFrame):
-                report = result.to_json(
-                    orient="records",
-                    force_ascii=False,
-                    indent=4,
-                    date_format="iso"
-                )
+                report = result.to_json(orient="records", force_ascii=False, indent=4, date_format="iso")
             else:
-                report = json.dumps(
-                    result,
-                    ensure_ascii=False,
-                    indent=4,
-                    default=str
-                )
+                report = json.dumps(result, ensure_ascii=False, indent=4, default=str)
 
             # Записываем отчет в файл
             REPORTS_DIR.mkdir(exist_ok=True)
@@ -84,11 +75,7 @@ def spending_by_category(transactions: pd.DataFrame, category: str, date: Option
     transactions = transactions.copy()
 
     # Преобразуем даты в формат datetime, если дата отсутствует, заменяем на NaT (errors="coerce")
-    transactions["Дата операции"] = pd.to_datetime(
-        transactions["Дата операции"],
-        dayfirst=True,
-        errors="coerce"
-    )
+    transactions["Дата операции"] = pd.to_datetime(transactions["Дата операции"], dayfirst=True, errors="coerce")
 
     # Отбираем нужные транзакции (отрицательные суммы и с учетом полного последнего дня из диапазона)
     result = transactions[
@@ -101,7 +88,6 @@ def spending_by_category(transactions: pd.DataFrame, category: str, date: Option
     logger.info("Сформирован отчет по категории %s", category)
 
     return result
-
 
 
 # ТРАТЫ ПО ДНЯМ НЕДЕЛИ
@@ -126,9 +112,7 @@ def spending_by_weekday(transactions: pd.DataFrame, date: Optional[str] = None) 
         transactions["Дата операции"], dayfirst=True, errors="coerce"
     ).dt.normalize()
 
-    transactions["Сумма платежа"] = pd.to_numeric(
-        transactions["Сумма платежа"], errors="coerce"
-    )
+    transactions["Сумма платежа"] = pd.to_numeric(transactions["Сумма платежа"], errors="coerce")
 
     # Оставляем только расходы за выбранный период
     expenses = transactions[
@@ -158,40 +142,21 @@ def spending_by_weekday(transactions: pd.DataFrame, date: Optional[str] = None) 
 
     # Считаем средние расходы по дням недели
     # pandas индексирует дни недели от 0 до 6
-    average_expenses = (
-        daily_expenses.groupby(daily_expenses.index.day_of_week)
-        .mean()
-        .reindex(range(7), fill_value=0)
-    )
+    average_expenses = daily_expenses.groupby(daily_expenses.index.day_of_week).mean().reindex(range(7), fill_value=0)
 
     # Формируем итоговый датафрейм с округлением расходов
-    weekdays = [
-        "Понедельник",
-        "Вторник",
-        "Среда",
-        "Четверг",
-        "Пятница",
-        "Суббота",
-        "Воскресенье"
-    ]
+    weekdays = ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"]
 
-    result = pd.DataFrame({
-        "День недели": weekdays,
-        "Средние траты": average_expenses.round(2).values
-    })
+    result = pd.DataFrame({"День недели": weekdays, "Средние траты": average_expenses.round(2).values})
 
-    logger.info("Рассчитаны средние траты по дням недели за период с %s по %s",
-                start_date.date(), end_date.date())
+    logger.info("Рассчитаны средние траты по дням недели за период с %s по %s", start_date.date(), end_date.date())
 
     return result
 
 
 # ТРАТЫ В РАБОЧИЙ/ВЫХОДНОЙ ДЕНЬ
 @report_to_file(filename="spending_by_workday.json")
-def spending_by_workday(
-    transactions: pd.DataFrame,
-    date: Optional[str] = None
-) -> pd.DataFrame:
+def spending_by_workday(transactions: pd.DataFrame, date: Optional[str] = None) -> pd.DataFrame:
     """Возвращает средние траты в рабочие и выходные дни за последние три месяца"""
 
     # Определяем конечную дату периода
@@ -211,9 +176,7 @@ def spending_by_workday(
         transactions["Дата операции"], dayfirst=True, errors="coerce"
     ).dt.normalize()
 
-    transactions["Сумма платежа"] = pd.to_numeric(
-        transactions["Сумма платежа"], errors="coerce"
-    )
+    transactions["Сумма платежа"] = pd.to_numeric(transactions["Сумма платежа"], errors="coerce")
 
     # Оставляем только расходы за выбранный период
     expenses = transactions[
@@ -244,17 +207,15 @@ def spending_by_workday(
     weekend_expenses = daily_expenses[daily_expenses.index.day_of_week >= 5]
 
     # Считаем средние расходы
-    result = pd.DataFrame({
-        "Тип дня": ["Рабочий день", "Выходной день"],
-        "Средние траты": [
-            round(workday_expenses.mean(), 2),
-            round(weekend_expenses.mean(), 2)
-        ]
-    })
+    result = pd.DataFrame(
+        {
+            "Тип дня": ["Рабочий день", "Выходной день"],
+            "Средние траты": [round(workday_expenses.mean(), 2), round(weekend_expenses.mean(), 2)],
+        }
+    )
 
     logger.info(
-        "Рассчитаны средние траты в рабочие и выходные дни за период с %s по %s",
-        start_date.date(), end_date.date()
+        "Рассчитаны средние траты в рабочие и выходные дни за период с %s по %s", start_date.date(), end_date.date()
     )
 
     return result

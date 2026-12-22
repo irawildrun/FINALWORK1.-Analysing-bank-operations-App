@@ -1,21 +1,18 @@
 import json
 import logging
-from datetime import datetime
+import os
+import time
 from bisect import bisect_right
+from datetime import datetime
 from pathlib import Path
 import pandas as pd
-import os
 import requests
 from dotenv import load_dotenv
-
 
 load_dotenv()
 
 # настраиваем логирование
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s"
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
 # читаем Excel-файл с данными
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -28,12 +25,10 @@ def get_greeting():
     current_hour = datetime.now().hour
 
     time_boundaries = [5, 12, 18]
-    greetings = [
-        "Доброй ночи",
-        "Доброе утро",
-        "Добрый день",
-        "Добрый вечер"
-    ]
+    greetings = ["Доброй ночи", "Доброе утро", "Добрый день", "Добрый вечер"]
+    # если текущее время 23 часа, то приветствие обрабатывается как ДОброй ночи
+    if current_hour == 23:
+        return greetings[0]
 
     return greetings[bisect_right(time_boundaries, current_hour)]
 
@@ -61,12 +56,7 @@ def filter_transactions_by_date(transactions, date_time):
 
     end_date = datetime.strptime(date_time, "%Y-%m-%d %H:%M:%S")
 
-    start_date = end_date.replace(
-        day=1,
-        hour=0,
-        minute=0,
-        second=0
-    )
+    start_date = end_date.replace(day=1, hour=0, minute=0, second=0)
 
     transactions = transactions.copy()
 
@@ -74,23 +64,16 @@ def filter_transactions_by_date(transactions, date_time):
     # пробуем также европейский формат дат, стандартный ДД.ММ.ГГГГ
     dates = transactions["Дата операции"]
 
-    transactions["Дата операции"] = pd.to_datetime(
-        dates,
-        format="ISO8601",
-        errors="coerce"
-    )
+    transactions["Дата операции"] = pd.to_datetime(dates, format="ISO8601", errors="coerce")
 
     missing_dates = transactions["Дата операции"].isna()
 
     transactions.loc[missing_dates, "Дата операции"] = pd.to_datetime(
-        dates[missing_dates],
-        dayfirst=True,
-        errors="coerce"
+        dates[missing_dates], dayfirst=True, errors="coerce"
     )
 
     filtered_transactions = transactions[
-        (transactions["Дата операции"] >= start_date)
-        & (transactions["Дата операции"] <= end_date)
+        (transactions["Дата операции"] >= start_date) & (transactions["Дата операции"] <= end_date)
     ].copy()
 
     return filtered_transactions
@@ -101,25 +84,18 @@ def get_cards_info(transactions):
     """Возвращает расходы и кэшбэк по каждой карте"""
 
     # убираем карты без номера (не будем учитывать транзакции по таким картам)
-    expenses = transactions[
-        (transactions["Сумма платежа"] < 0)
-        & (transactions["Номер карты"].notna())
-        ].copy()
+    expenses = transactions[(transactions["Сумма платежа"] < 0) & (transactions["Номер карты"].notna())].copy()
 
-    cards = expenses.groupby("Номер карты").agg(
-        total_spent=("Сумма платежа", lambda values: abs(values.sum()))
-    )
+    cards = expenses.groupby("Номер карты").agg(total_spent=("Сумма платежа", lambda values: abs(values.sum())))
 
     result = []
 
     for card_number, row in cards.iterrows():
         total_spent = round(row["total_spent"], 2)
 
-        result.append({
-            "last_digits": str(card_number)[-4:],
-            "total_spent": total_spent,
-            "cashback": int(total_spent // 100)
-        })
+        result.append(
+            {"last_digits": str(card_number)[-4:], "total_spent": total_spent, "cashback": int(total_spent // 100)}
+        )
 
     return result
 
@@ -132,9 +108,7 @@ def get_top_transactions(transactions):
 
     # Преобразуем даты в формат datetime
     top_transactions["Дата операции"] = pd.to_datetime(
-        top_transactions["Дата операции"],
-        dayfirst=True,
-        errors="coerce"
+        top_transactions["Дата операции"], dayfirst=True, errors="coerce"
     )
 
     # переводим значение в столбце "Сумма платежа" в число
@@ -142,18 +116,14 @@ def get_top_transactions(transactions):
         top_transactions["Сумма платежа"],
         # если встретилось значение, которое невозможно преобразовать в число, заменим его на NaN
         # (отсутствующее или не корректное число)
-        errors="coerce"
+        errors="coerce",
     )
 
     # удаляем строки с NaN в колонке "Сумма платежа"
-    top_transactions = top_transactions.dropna(
-        subset=["Дата операции", "Сумма платежа"]
-    )
+    top_transactions = top_transactions.dropna(subset=["Дата операции", "Сумма платежа"])
 
     # Получаем абсолютные значения сумм
-    top_transactions["Сумма по модулю"] = (
-        top_transactions["Сумма платежа"].abs()
-    )
+    top_transactions["Сумма по модулю"] = top_transactions["Сумма платежа"].abs()
 
     # получаем несколько наибольших значений (n=5)
     top_transactions = top_transactions.nlargest(5, "Сумма по модулю")
@@ -162,12 +132,14 @@ def get_top_transactions(transactions):
 
     # индекс транзакции нам не важен, поэтому _
     for _, transaction in top_transactions.iterrows():
-        result.append({
-            "date": transaction["Дата операции"].strftime("%Y-%m-%d"),
-            "amount": round(abs(transaction["Сумма платежа"]), 2),
-            "category": transaction["Категория"],
-            "description": transaction["Описание"]
-        })
+        result.append(
+            {
+                "date": transaction["Дата операции"].strftime("%d.%m.%Y"),
+                "amount": round(abs(transaction["Сумма платежа"]), 2),
+                "category": transaction["Категория"],
+                "description": transaction["Описание"],
+            }
+        )
 
     return result
 
@@ -196,16 +168,10 @@ def get_currency_rates(currencies):
 
     # Если рубль запрошен, добавляем его самостоятельно
     if "RUB" in currencies:
-        result.append({
-            "currency": "RUB",
-            "rate": 1.0
-        })
+        result.append({"currency": "RUB", "rate": 1.0})
 
     # Исключаем EUR и RUB из списка запрашиваемых валют
-    target_currencies = [
-        currency for currency in currencies
-        if currency not in [base_currency, "RUB"]
-    ]
+    target_currencies = [currency for currency in currencies if currency not in [base_currency, "RUB"]]
 
     # Проверяем наличие API-ключа
     api_key = os.getenv("API_KEY_EXCHRATE")
@@ -216,21 +182,12 @@ def get_currency_rates(currencies):
 
     url = "https://api.apilayer.com/exchangerates_data/latest"
 
-    headers = {
-        "apikey": api_key
-    }
+    headers = {"apikey": api_key}
 
-    params = {
-        "symbols": ",".join(set(target_currencies + ["RUB"]))
-    }
+    params = {"symbols": ",".join(set(target_currencies + ["RUB"]))}
 
     try:
-        response = requests.get(
-            url,
-            headers=headers,
-            params=params,
-            timeout=10
-        )
+        response = requests.get(url, headers=headers, params=params, timeout=10)
 
         response.raise_for_status()
 
@@ -249,20 +206,14 @@ def get_currency_rates(currencies):
 
         # Добавляем EUR, если он есть в настройках
         if "EUR" in currencies:
-            result.append({
-                "currency": "EUR",
-                "rate": round(float(rub_rate), 2)
-            })
+            result.append({"currency": "EUR", "rate": round(float(rub_rate), 2)})
 
         # Рассчитываем стоимость остальных валют в рублях
         for currency in target_currencies:
             rate = rates.get(currency)
 
             if rate:
-                result.append({
-                    "currency": currency,
-                    "rate": round(float(rub_rate) / float(rate), 2)
-                })
+                result.append({"currency": currency, "rate": round(float(rub_rate) / float(rate), 2)})
 
         return result
 
@@ -288,38 +239,32 @@ def get_stock_prices(stocks):
     result = []
 
     for stock in stocks:
+        # добавим паузу между запросами, чтобы успевать их обрабатывать
+        time.sleep(1.2)
+
         try:
             response = requests.get(
-                url,
-                params={
-                    "function": "GLOBAL_QUOTE",
-                    "symbol": stock,
-                    "apikey": api_key
-                },
-                timeout=10
+                url, params={"function": "GLOBAL_QUOTE", "symbol": stock, "apikey": api_key}, timeout=10
             )
             response.raise_for_status()
 
             data = response.json()
-            print(f"\nОтвет Alpha Vantage для {stock}:")
-            print(data)
             quote = data.get("Global Quote", {})
 
-            if quote:
-                result.append({
-                    "stock": stock,
-                    "price": float(quote["05. price"])
-                })
+            if quote and "05. price" in quote:
+                price = float(quote["05. price"])
+
+                if price > 0:
+                    result.append({"stock": stock, "price": price})
+                else:
+                    logging.warning(f"Некорректная цена акции {stock}")
             else:
-                logging.warning(
-                    f"Не удалось получить котировку для {stock}: {data}"
-                )
+                logging.warning(f"Не удалось получить котировку для {stock}: {data}")
 
         except (requests.RequestException, ValueError, KeyError) as error:
             logging.error(f"Ошибка получения акции {stock}: {error}")
 
     return result
-
 
 
 # ГЛАВНАЯ ФУНКЦИЯ, СТРАНИЦА "ГЛАВНАЯ"
@@ -336,10 +281,7 @@ def main_page(date_time):
 
         # Отбираем операции за нужный период
         if not transactions.empty:
-            filtered_transactions = filter_transactions_by_date(
-                transactions,
-                date_time
-            )
+            filtered_transactions = filter_transactions_by_date(transactions, date_time)
 
             cards = get_cards_info(filtered_transactions)
             top_transactions = get_top_transactions(filtered_transactions)
@@ -361,14 +303,11 @@ def main_page(date_time):
             "cards": cards,
             "top_transactions": top_transactions,
             "currency_rates": currency_rates,
-            "stock_prices": stock_prices
+            "stock_prices": stock_prices,
         }
 
         return json.dumps(result, ensure_ascii=False, indent=4)
 
     except ValueError:
         logging.error("Неверный формат даты и времени")
-        return json.dumps(
-            {"error": "Неверный формат даты. Используйте YYYY-MM-DD HH:MM:SS"},
-            ensure_ascii=False
-        )
+        return json.dumps({"error": "Неверный формат даты. Используйте YYYY-MM-DD HH:MM:SS"}, ensure_ascii=False)

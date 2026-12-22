@@ -1,6 +1,6 @@
 from unittest.mock import patch
-from src import main
 import pandas as pd
+from src import main
 
 
 # тест выхода из главного меню
@@ -60,33 +60,23 @@ def test_show_reports_menu_spending_by_category():
     ):
         main.show_reports_menu()
 
-    mock_report.assert_called_once_with(
-        transactions, "Супермаркеты", main.REPORT_DATE
-    )
+    mock_report.assert_called_once_with(transactions, "Супермаркеты", main.REPORT_DATE)
 
 
 # тест Простого поиска в меню выбора Сервисов
 def test_show_services_menu_simple_search():
     import pandas as pd
 
-    transactions = pd.DataFrame({
-        "Описание": ["Покупка в магазине"]
-    })
+    transactions = pd.DataFrame({"Описание": ["Покупка в магазине"]})
 
     with (
         patch("builtins.input", side_effect=["3", "магазин", "0"]),
         patch("src.main.get_transactions", return_value=transactions),
-        patch(
-            "src.main.services.simple_search",
-            return_value='{"result": "Найдено"}'
-        ) as mock_search,
+        patch("src.main.services.simple_search", return_value='{"result": "Найдено"}') as mock_search,
     ):
         main.show_services_menu()
 
-    mock_search.assert_called_once_with(
-        "магазин",
-        transactions.to_dict(orient="records")
-    )
+    mock_search.assert_called_once_with("магазин", transactions.to_dict(orient="records"))
 
 
 # проверка правильности передачи времени и вывода результата

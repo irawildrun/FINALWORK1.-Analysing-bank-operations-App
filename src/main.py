@@ -1,7 +1,6 @@
 import json
 import logging
-from datetime import datetime
-from src import views, reports, events, services
+from src import events, reports, services, views
 
 # Дата анализа данных
 ANALYSIS_DATE = "2021-12-31 23:59:59"
@@ -15,7 +14,7 @@ def print_json(data: str) -> None:
     """Выводит JSON в удобном для чтения формате"""
     try:
         print(json.dumps(json.loads(data), ensure_ascii=False, indent=4))
-    except (json.JSONDecodeError, TypeError):
+    except json.JSONDecodeError, TypeError:
         print(data)
 
 
@@ -34,12 +33,7 @@ def show_main_page():
 def show_events_page():
     """Выводит страницу событий"""
 
-    periods = {
-        "1": "M",
-        "2": "W",
-        "3": "Y",
-        "4": "ALL"
-    }
+    periods = {"1": "M", "2": "W", "3": "Y", "4": "ALL"}
 
     while True:
         print("\n========== СТРАНИЦА СОБЫТИЙ ==========")
@@ -88,11 +82,7 @@ def show_reports_menu():
         if choice == "1":
             category = input("Введите категорию расходов: ")
 
-            result = reports.spending_by_category(
-                transactions,
-                category,
-                date
-            )
+            result = reports.spending_by_category(transactions, category, date)
 
             print(result)
 
@@ -167,11 +157,7 @@ def show_services_menu():
 
             transactions = data.to_dict(orient="records")
 
-            result = services.investment_bank(
-                month,
-                transactions,
-                limit
-            )
+            result = services.investment_bank(month, transactions, limit)
 
             print(f"Сумма для инвесткопилки: {result}")
 
@@ -194,7 +180,6 @@ def show_services_menu():
 
             result = services.search_person_transfers(transactions)
             print_json(result)
-
 
 
 def main():
@@ -227,7 +212,6 @@ def main():
 
         else:
             print("Некорректный выбор. Попробуйте ещё раз")
-
 
 
 if __name__ == "__main__":

@@ -1,9 +1,10 @@
 import json
 import logging
-import pandas as pd
 import re
+import pandas as pd
 
 logger = logging.getLogger(__name__)
+
 
 # ВЫГОДНЫЕ КАТЕГОРИИ ПОВЫШЕННОГО КЕШБЭКА
 def profitable_cashback_categories(data, year, month):
@@ -18,18 +19,10 @@ def profitable_cashback_categories(data, year, month):
 
     # Проверяем, относится ли операция к нужному месяцу и году
     def check_date(transaction):
-        operation_date = pd.to_datetime(
-            transaction["Дата операции"],
-            dayfirst=True,
-            errors="coerce"
-        )
+        operation_date = pd.to_datetime(transaction["Дата операции"], dayfirst=True, errors="coerce")
 
         # если есть Дата операции, а месяц и год совпадает с нужным
-        return (
-            pd.notna(operation_date)
-            and operation_date.year == year
-            and operation_date.month == month
-        )
+        return pd.notna(operation_date) and operation_date.year == year and operation_date.month == month
 
     # Оставляем только операции за нужный период
     filtered_transactions = filter(check_date, transactions)
@@ -51,10 +44,7 @@ def profitable_cashback_categories(data, year, month):
             result[category] = result.get(category, 0) + cashback
 
     # Округляем значения
-    result = {
-        category: round(amount, 2)
-        for category, amount in result.items()
-    }
+    result = {category: round(amount, 2) for category, amount in result.items()}
 
     # записываем лог с месяцем в формате двойного числа, например, 03, а не 3 (март)
     logger.info("Выполнен анализ кешбэка за %02d.%d", month, year)
@@ -72,20 +62,14 @@ def investment_bank(month: str, transactions: list[dict], limit: int) -> float:
     total = 0
 
     for transaction in transactions:
-        operation_date = pd.to_datetime(
-            transaction["Дата операции"],
-            errors="coerce"
-        )
+        operation_date = pd.to_datetime(transaction["Дата операции"], dayfirst=True, errors="coerce")
 
         # Пропускаем операции с некорректной датой
         if pd.isna(operation_date):
             continue
 
         if operation_date.strftime("%Y-%m") == month:
-            amount = pd.to_numeric(
-                transaction["Сумма операции"],
-                errors="coerce"
-            )
+            amount = pd.to_numeric(transaction["Сумма операции"], errors="coerce")
 
             # берем только расходы (отрицательные транзакции)
             if pd.notna(amount) and amount < 0:
@@ -101,7 +85,6 @@ def investment_bank(month: str, transactions: list[dict], limit: int) -> float:
     logger.info("Рассчитаны отчисления в инвесткопилку за %s", month)
 
     return round(total, 2)
-
 
 
 # ПРОСТОЙ ПОИСК
@@ -124,7 +107,6 @@ def simple_search(search: str, transactions: list[dict]) -> str:
     return json.dumps(result, ensure_ascii=False, indent=4)
 
 
-
 # ПОИСК ПО ТЕЛЕФОННЫМ НОМЕРАМ
 def search_phone_numbers(transactions: list[dict]) -> str:
     """Находит транзакции, в описании которых есть мобильные номера"""
@@ -132,11 +114,7 @@ def search_phone_numbers(transactions: list[dict]) -> str:
     result = []
 
     # Шаблон российского мобильного номера
-    pattern = (
-        r"(?<!\d)(?:\+7|7|8)[\s-]*"
-        r"\(?9\d{2}\)?[\s-]*"
-        r"\d{3}[\s-]*\d{2}[\s-]*\d{2}(?!\d)"
-    )
+    pattern = r"(?<!\d)(?:\+7|7|8)[\s-]*" r"\(?9\d{2}\)?[\s-]*" r"\d{3}[\s-]*\d{2}[\s-]*\d{2}(?!\d)"
 
     for transaction in transactions:
         description = str(transaction.get("Описание", ""))
@@ -147,7 +125,6 @@ def search_phone_numbers(transactions: list[dict]) -> str:
     logger.info("Выполнен поиск транзакций с телефонными номерами")
 
     return json.dumps(result, ensure_ascii=False, indent=4)
-
 
 
 # ПОИСК ПО ПЕРЕВОДАМ ФИЗ. ЛИЦАМ

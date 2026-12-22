@@ -1,45 +1,31 @@
+from unittest.mock import patch
 import pandas as pd
 import pytest
-from unittest.mock import patch
 from src import reports
 
 
 @pytest.fixture
 def transactions():
     """Тестовые транзакции для проверки отчетов"""
-    return pd.DataFrame({
-        "Дата операции": [
-            "31.12.2021 16:44:00",
-            "30.12.2021 12:00:00",
-            "31.12.2021 10:00:00",
-            "29.09.2021 10:00:00",
-            "31.12.2021 09:00:00"
-        ],
-        "Категория": [
-            "Супермаркеты",
-            "Супермаркеты",
-            "Рестораны",
-            "Супермаркеты",
-            "Супермаркеты"
-        ],
-        "Сумма платежа": [
-            -100,
-            -200,
-            -300,
-            -400,
-            500
-        ]
-    })
+    return pd.DataFrame(
+        {
+            "Дата операции": [
+                "31.12.2021 16:44:00",
+                "30.12.2021 12:00:00",
+                "31.12.2021 10:00:00",
+                "29.09.2021 10:00:00",
+                "31.12.2021 09:00:00",
+            ],
+            "Категория": ["Супермаркеты", "Супермаркеты", "Рестораны", "Супермаркеты", "Супермаркеты"],
+            "Сумма платежа": [-100, -200, -300, -400, 500],
+        }
+    )
 
 
 # ТЕСТЫ ТРАТ ПО КАТЕГОРИИ
 def test_spending_by_category(transactions, tmp_path):
     with patch("src.reports.REPORTS_DIR", tmp_path):
-        result = reports.spending_by_category(
-            transactions,
-            category="Супермаркеты",
-            date="2021-12-31"
-        )
+        result = reports.spending_by_category(transactions, category="Супермаркеты", date="2021-12-31")
 
     assert len(result) == 2
     assert all(result["Категория"] == "Супермаркеты")
@@ -51,11 +37,7 @@ def test_spending_by_category(transactions, tmp_path):
 
 def test_spending_by_category_empty(transactions, tmp_path):
     with patch("src.reports.REPORTS_DIR", tmp_path):
-        result = reports.spending_by_category(
-            transactions,
-            category="Аптеки",
-            date="2021-12-31"
-        )
+        result = reports.spending_by_category(transactions, category="Аптеки", date="2021-12-31")
 
     assert result.empty
 
@@ -63,20 +45,9 @@ def test_spending_by_category_empty(transactions, tmp_path):
 # ТЕСТЫ ТРАТ ПО ДНЯМ НЕДЕЛИ
 def test_spending_by_weekday(transactions, tmp_path):
     with patch("src.reports.REPORTS_DIR", tmp_path):
-        result = reports.spending_by_weekday(
-            transactions,
-            date="2021-12-31"
-        )
+        result = reports.spending_by_weekday(transactions, date="2021-12-31")
 
-    weekdays = [
-        "Понедельник",
-        "Вторник",
-        "Среда",
-        "Четверг",
-        "Пятница",
-        "Суббота",
-        "Воскресенье"
-    ]
+    weekdays = ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"]
 
     assert len(result) == 7
     assert list(result["День недели"]) == weekdays
@@ -94,16 +65,10 @@ def test_spending_by_weekday(transactions, tmp_path):
 # ТЕСТЫ ТРАТ В РАБОЧИЙ И ВЫХОДНОЙ ДНИ
 def test_spending_by_workday(transactions, tmp_path):
     with patch("src.reports.REPORTS_DIR", tmp_path):
-        result = reports.spending_by_workday(
-            transactions,
-            date="2021-12-31"
-        )
+        result = reports.spending_by_workday(transactions, date="2021-12-31")
 
     assert len(result) == 2
-    assert list(result["Тип дня"]) == [
-        "Рабочий день",
-        "Выходной день"
-    ]
+    assert list(result["Тип дня"]) == ["Рабочий день", "Выходной день"]
 
     # В тестовых данных есть расходы в рабочие дни
     assert result.loc[0, "Средние траты"] > 0
